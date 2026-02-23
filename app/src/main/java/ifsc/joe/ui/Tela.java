@@ -1,6 +1,12 @@
 package ifsc.joe.ui;
 
+// classe abstrata de personagem;
+import ifsc.joe.domain.Personagem;
+
 import ifsc.joe.domain.impl.Aldeao;
+import ifsc.joe.domain.impl.Cavaleiro;
+import ifsc.joe.domain.impl.Arqueiro;
+import ifsc.joe.domain.interfaces.Guerreiro;
 import ifsc.joe.enums.Direcao;
 
 import javax.swing.*;
@@ -8,16 +14,26 @@ import java.awt.*;
 import java.util.HashSet;
 import java.util.Set;
 
+import java.util.stream.Collectors;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+
 public class Tela extends JPanel {
 
-    private final Set<Aldeao> aldeoes;
+    //conforme as atividades do professor, não precisa de varias estruturas de dados para retratar os personagem diferentes;
+    private final Set<Personagem> personagens;
+    // Atraves do polimorfismo será feito os filtros e movimentações separados;
+
+    // variável para pegar o tipo selecionado;
+    private String filtroAtual;
 
     public Tela() {
-
-        //TODO preciso ser melhorado
-
         this.setBackground(Color.white);
-        this.aldeoes = new HashSet<>();
+        this.personagens = new HashSet<>();
+
+        // Por padrão todos os tipo são selecionados;
+        this.filtroAtual = Move.TODOS;
     }
 
     /**
@@ -28,26 +44,61 @@ public class Tela extends JPanel {
     public void paint(Graphics g) {
         super.paint(g);
 
-        //TODO preciso ser melhorado
-
-        // percorrendo a lista de aldeões e pedindo para cada um se desenhar na tela
-        this.aldeoes.forEach(aldeao -> aldeao.desenhar(g, this));
-
-        // liberando o contexto gráfico
+        this.personagens.forEach(personagens -> personagens.desenhar(g, this));
         g.dispose();
+
     }
 
     /**
-     * Cria um aldeao nas coordenadas X e Y, desenha-o neste JPanel
-     * e adiciona o mesmo na lista de aldeoes
+     * Cria um personagens nas coordenadas X e Y, desenha-o neste JPanel
+     * e adiciona o mesmo na lista de personagens:
      *
      * @param x coordenada X
      * @param y coordenada Y
      */
     public void criarAldeao(int x, int y) {
-        Aldeao a = new Aldeao(x, y);
-        a.desenhar(super.getGraphics(), this);
-        this.aldeoes.add(a);
+        Aldeao aldeao = new Aldeao(x, y);
+        aldeao.desenhar(super.getGraphics(), this);
+        this.personagens.add(aldeao);
+    }
+
+    public void criarCavaleiro(int x, int y) {
+        Cavaleiro cavaleiro = new Cavaleiro(x, y);
+        cavaleiro.desenhar(super.getGraphics(), this);
+        this.personagens.add(cavaleiro);
+    }
+
+    public void criarArqueiro(int x, int y) {
+        Arqueiro arqueiro = new Arqueiro(x, y);
+        arqueiro.desenhar(super.getGraphics(), this);
+        this.personagens.add(arqueiro);
+    }
+
+    // ajusta o tipo na variável do tipo;
+    public void setFiltrosPersonagem(String tipo) {
+        this.filtroAtual = tipo;
+    }
+
+
+    private boolean personagemCorrespondeAoFiltro(Personagem personagens) {
+        switch(filtroAtual) {
+            case "TODOS":
+                return true;
+            case "ALDEAO":
+                return personagens instanceof Aldeao;
+            case "ARQUEIRO":
+                return personagens instanceof Arqueiro;
+            case "CAVALEIRO":
+                return personagens instanceof Cavaleiro;
+            default:
+                return false;
+        }
+    }
+
+    private Set<Personagem> getPersonagensFiltrados() {
+        return personagens.stream()
+                .filter(this::personagemCorrespondeAoFiltro)
+                .collect(Collectors.toSet());
     }
 
     /**
@@ -55,26 +106,96 @@ public class Tela extends JPanel {
      *
      * @param direcao direcao para movimentar
      */
-    public void movimentarAldeoes(Direcao direcao) {
-        //TODO preciso ser melhorado
 
-        this.aldeoes.forEach(aldeao -> aldeao.mover(direcao, this.getWidth(), this.getHeight()));
+    // nova implementação de movimentação:
+    public void movimentarPersonagens(Direcao direcao) {
+        Set<Personagem> personagensFiltrados = getPersonagensFiltrados();
 
-        // Depois que as coordenadas foram atualizadas é necessário repintar o JPanel
+        personagensFiltrados.forEach(personagem -> 
+            personagem.mover(direcao, this.getWidth(), this.getHeight())
+        );
+        this.repaint();
+
+    }
+    // antiga implmentação:
+
+    // public void movimentarAldeoes(Direcao direcao) {
+    //     //TODO preciso ser melhorado
+
+    //     this.personagens.forEach(personagens -> personagens.mover(direcao, this.getWidth(), this.getHeight()));
+
+    //     // Depois que as coordenadas foram atualizadas é necessário repintar o JPanel
+    //     this.repaint();
+    // }
+
+
+    // Método para movimento os personagens por tipos.
+    //public void movimentarTipos(Direcao direcao, Class<? extends Personagem> tipo) {
+      //  this.personagens
+        //        .stream().filter(p -> tipo.isInstance(p))
+          //      .forEach(p -> p.mover(direcao, this.getWidth(), this.getHeight()));
+        //this.repaint();
+    //}
+
+    // Guerreiros atacam unidades próximas causando dano a elas.
+    public void combate() {
+        personagens.removeIf(Personagem::estaMorto);
+
+        personagens.stream()
+                .filter(p -> p instanceof Guerreiro)
+                .forEach(atacante -> {
+                    Guerreiro guerreiro = (Guerreiro) atacante;
+
+                    Personagem alvoMaisProximo = personagens. stream()
+                            .filter(p -> p != atacante)
+                            .filter(p -> ! p.estaMorto())
+                            . min((p1, p2) -> Double.compare(
+                                    atacante.distanciaAlvo(p1),
+                                    atacante.distanciaAlvo(p2)
+                            ))
+                            .orElse(null);
+                    if (alvoMaisProximo != null) {
+                        guerreiro.ataque(alvoMaisProximo);
+                    }
+                });
         this.repaint();
     }
 
-    /**
-     * Altera o estado do aldeão de atacando para não atacando e vice-versa
-     */
-    public void atacarAldeoes() {
+    // Combate por diferenciação de tipo.
+    public void combatePorTipo (Class<? extends Personagem> tipo) {
+        personagens.removeIf(Personagem::estaMorto);
 
-        //TODO preciso ser melhorado
+        personagens.stream()
+                .filter(tipo::isInstance)
+                .filter(p -> p instanceof Guerreiro)
+                .forEach(atacante -> {
+                    Guerreiro guerreiro = (Guerreiro) atacante;
 
-        // Percorrendo a lista de aldeões e pedindo para todos atacarem
-        this.aldeoes.forEach(Aldeao::atacar);
+                    Personagem alvoMaisProximo = personagens.stream()
+                            .filter(p -> p != atacante)
+                            .filter(p -> !p.estaMorto())
+                            .min((p1, p2) -> Double.compare(
+                                    atacante.distanciaAlvo(p1),
+                                    atacante.distanciaAlvo(p2)
+                            ))
+                            .orElse(null);
 
-        // Fazendo o JPanel ser redesenhado
+                    if (alvoMaisProximo != null) {
+                        guerreiro.ataque(alvoMaisProximo);
+                    }
+                });
         this.repaint();
     }
+
+    // Logs para testar o funcionamento;
+    public String logsDosFiltros() {
+        Set<Personagem> filtrados = getPersonagensFiltrados();
+        return String.format("Filtrado: %s | Personagens afetados: %d de %d", filtroAtual, filtrados.size(), personagens.size());
+    }
+
+    public String logsDeCriacao(String p) {
+        String iso = LocalDateTime.now().toString(); // 2000-12-08
+        return String.format("Personagem: %s | Criado em: %s | Quatidade P.: %d", p, iso, personagens.size());
+    }
+
 }
